@@ -1,45 +1,80 @@
-import streamlit as st
-from src.loader import load_text_from_file
-from src.splitter import split_text
+import os
+from dotenv import load_dotenv
 
-st.set_page_config(page_title="AI RAG Demo", page_icon="🤖", layout="wide")
+from langchain_community.document_loaders import PyPDFLoader
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.vectorstores import FAISS
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_openai import ChatOpenAI
 
-st.title("🤖 本地知识库 AI 问答助手")
-st.write("这是一个用于面试演示的最小可用 RAG 应用。")
+load_dotenv()
 
-uploaded_file = st.file_uploader("上传一个文档", type=["txt", "md", "pdf"])
-question = st.text_input("请输入你的问题")
+SILICONFLOW_API_KEY = os.getenv("SILICONFLOW_API_KEY")
+SILICONFLOW_BASE_URL = os.getenv("SILICONFLOW_BASE_URL")
+SILICONFLOW_CHAT_MODEL = os.getenv("SILICONFLOW_CHAT_MODEL")
 
-if uploaded_file:
-    st.success(f"已上传文件：{uploaded_file.name}")
+if not SILICONFLOW_API_KEY:
+    raise ValueError("没有读取到 SILICONFLOW_API_KEY，请检查 .env 文件")
 
-    try:
-        content = load_text_from_file(uploaded_file)
+if not SILICONFLOW_CHAT_MODEL:
+    raise ValueError("没有读取到 SILICONFLOW_CHAT_MODEL，请检查 .env 文件")
 
-        st.subheader("文档内容预览")
-        st.text_area("内容", content[:3000], height=220)
+pdf_path = "data/test.pdf"
+if not os.path.exists(pdf_path):
+    raise ValueError(f"PDF 文件不存在：{os.path.abspath(pdf_path)}")
 
-        chunks = split_text(content)
+# 1. 读取 PDF
+loader = PyPDFLoader(pdf_path)
+docs = loader.load()
+print(f"成功读取文档，共 {len(docs)} 页")
 
-        st.subheader("切分结果")
-        st.write(f"共切分为 **{len(chunks)}** 个文本片段。")
+# 2. 切分文本
+text_splitter = RecursiveCharacterTextSplitter(
+    chunk_size=500,
+    chunk_overlap=100
+)
+chunks = text_splitter.split_documents(docs)
+print(f"切分完成，共 {len(chunks)} 个文本块")
 
-        if chunks:
-            selected_index = st.number_input(
-                "查看第几个片段",
-                min_value=1,
-                max_value=len(chunks),
-                value=1,
-                step=1,
-            )
-            st.text_area(
-                "文本片段内容",
-                chunks[selected_index - 1],
-                height=220,
-            )
+# 3. 本地 embedding
+embeddings = HuggingFaceEmbeddings(
+    model_name="sentence-transformers/all-MiniLM-L6-v2"
+)
 
-    except Exception as e:
-        st.error(f"文件处理失败：{e}")
+# 4. 构建向量库
+vectorstore = FAISS.from_documents(chunks, embeddings)
+retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+print("向量库构建完成")
 
-if question:
-    st.info(f"你的问题是：{question}")
+# 5. SiliconFlow 聊天模型
+llm = ChatOpenAI(
+    model=SILICONFLOW_CHAT_MODEL,
+    api_key=SILICONFLOW_API_KEY,
+    base_url=SILICONFLOW_BASE_URL,
+    temperature=0
+)
+
+# 6. 交互问答
+while True:
+    question = input("\n请输入你的问题（输入 exit 退出）：").strip()
+    if question.lower() == "exit":
+        break
+
+    retrieved_docs = retriever.invoke(question)
+    context = "\n\n".join([doc.page_content for doc in retrieved_docs])
+
+    prompt = f"""
+你是一个基于知识库回答问题的助手。
+请严格根据下面提供的文档内容回答问题。
+如果文档中没有明确答案，就回答：我无法从提供的文档中找到明确答案。
+
+文档内容：
+{context}
+
+问题：
+{question}
+"""
+
+    response = llm.invoke(prompt)
+    print("\n回答：")
+    print(response.content)
