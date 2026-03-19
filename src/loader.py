@@ -16,4 +16,4 @@ def load_text_from_file(uploaded_file) -> str:
                 texts.append(text)
         return "\n".join(texts)
 
-    raise ValueError("暂不支持该文件类型")
+    raise ValueError("暂不支持该文件类型，仅支持 pdf、txt、md。")
