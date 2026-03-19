@@ -5,7 +5,6 @@ __pycache__/
 venv/
 env/
 conda-meta/
-.faiss/
 .idea/
 .vscode/
 .DS_Store
