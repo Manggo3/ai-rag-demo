@@ -1,4 +1,5 @@
 import streamlit as st
+from src.loader import load_text_from_file
 
 st.set_page_config(page_title="AI RAG Demo", page_icon="🤖", layout="wide")
 
@@ -10,6 +11,13 @@ question = st.text_input("请输入你的问题")
 
 if uploaded_file:
     st.success(f"已上传文件：{uploaded_file.name}")
+
+    try:
+        content = load_text_from_file(uploaded_file)
+        st.subheader("文档内容预览")
+        st.text_area("内容", content[:3000], height=300)
+    except Exception as e:
+        st.error(f"文件读取失败：{e}")
 
 if question:
     st.info(f"你的问题是：{question}")
