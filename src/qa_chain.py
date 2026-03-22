@@ -4,15 +4,17 @@ from langchain_openai import ChatOpenAI
 def answer_question(question: str, docs, api_key: str, model: str, base_url: str | None = None) -> str:
     context = "\n\n".join(doc.page_content for doc in docs)
 
-    prompt = f"""
-你是一个基于知识库回答问题的助手。
-请严格根据提供的文档片段回答问题，不要编造答案。
-如果文档中没有足够信息，请明确回复：我无法从提供的文档中找到明确答案。
+    prompt = f"""You are a helpful RAG assistant.
+Answer the user's question using only the retrieved context below.
+If the context is insufficient, say you are not sure and explain what is missing.
+Keep the answer clear and concise.
+Treat close synonyms as valid matches (for example: education background, school, major, degree, study period).
+Answer in the same language as the user's question.
 
-文档片段：
+Retrieved context:
 {context}
 
-问题：
+Question:
 {question}
 """
 
